@@ -1,0 +1,2902 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>麻将计分器 - 数据持久化版</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        /* 新增手动计分按钮样式 - 移动到计分选项右上角 */
+        .manual-score-btn {
+            position: absolute;
+            top: 9px;
+            right: 15px;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            color: #1a6dcc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: none;
+            z-index: 10;
+        }
+        
+        .manual-score-btn:hover {
+            transform: rotate(-15deg);
+            background: none; /* 移除悬停背景色 */
+        }
+        
+        
+        /* 新增手动计分模态框样式 */
+        .manual-score-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 5000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        
+        .manual-score-modal.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .manual-score-content {
+            background: white;
+            width: 90%;
+            max-width: 400px;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            transform: scale(0.9);
+            transition: transform 0.3s ease;
+            position: relative;
+        }
+        
+        .manual-score-modal.active .manual-score-content {
+            transform: scale(1);
+        }
+        
+        .manual-score-header {
+            text-align: center;
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #1a6dcc;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .manual-close-top {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            color: #1a6dcc;
+            cursor: pointer;
+            padding: 0;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .manual-player-name {
+            text-align: center;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #2c3e50;
+        }
+        
+        .adjustment-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 15px 0;
+            position: relative;
+        }
+        
+        .adjustment-display {
+            text-align: center;
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #1a6dcc;
+            min-width: 100px;
+            padding: 0 10px;
+        }
+        
+        .backspace-btn {
+            position: absolute;
+            background: none;
+            top: 22px;
+            right: 20px;
+            width: 20px;
+            height: 20px;
+            border: none;
+            color: #1a6dcc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.0rem;
+            cursor: pointer;
+            border: none;
+            z-index: 10;
+        }
+
+        /* 移除内部的x图标 */
+        .inside-arrow {
+            display: none;
+        }
+        
+        .inside-arrow {
+            position: absolute;
+            font-size: 0.8rem;
+            top: 50%;
+            left: 55%;
+            transform: translate(-50%, -50%);
+        }
+        
+        /* 修改手动计分玩家容器为网格布局 */
+        .manual-score-players {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr); /* 3列布局 */
+            gap: 1px; /* 网格间距 */
+            margin: 0px 0;
+        }
+
+        /* 玩家容器样式 - 添加相对定位 */
+        .manual-players-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            padding: 15px;
+            position: relative;
+        }
+
+        /* 玩家项样式 */
+        .manual-player {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 8px;
+            border-radius: 12px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            z-index: 1; /* 默认层级 */
+        }
+
+        /* 选中状态样式 - 添加向上移动效果 */
+        .manual-player.active {
+            background: none;
+            border: 0px solid none;
+            box-shadow: 0 0 0px none;
+            transform: translateY(-15px); /* 关键：向上移动 */
+            z-index: 10; /* 提高层级确保在上方 */
+        }
+
+        /* 头像样式保持不变 */
+        .manual-player-avatar {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            color: white;
+            margin-bottom: 8px;
+            flex-shrink: 0;
+        }
+
+        .manual-player-name {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        
+        .manual-score-buttons {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-top: 15px;
+        }
+        
+        .score-button {
+            padding: 12px;
+            border-radius: 10px;
+            border: none;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .score-button.number {
+            background: rgba(52, 152, 219, 0.1);
+            color: #3498db;
+            border: 1px solid #bbdefb;
+        }
+        
+        .score-button.number:hover {
+            background: rgba(52, 152, 219, 0.2);
+        }
+        
+        .score-button.zero {
+            background: rgba(52, 152, 219, 0.1);
+            color: #3498db;
+            border: 1px solid #bbdefb;
+            grid-column: 1;
+        }
+        
+        .score-button.zero:hover {
+            background: rgba(52, 152, 219, 0.2);
+        }
+        
+        .score-button.confirm {
+            background: rgba(46, 204, 113, 0.2);
+            color: #27ae60;
+            border: 1px solid #c8e6c9;
+            grid-column: 2 / span 2;
+        }
+        
+        .score-button.confirm:hover {
+            background: rgba(46, 204, 113, 0.3);
+        }
+        
+        /* 确保计分详情始终显示完整布局 */
+        .payment-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+            min-height: 120px; /* 确保高度不会变化 */
+        }
+        
+        .payment-row {
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .payment-item {
+            width: 48%;
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            font-weight: 500;
+        } 
+        
+        /* 身份选择界面样式 */
+        .identity-selection-panel {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4edf5 100%);
+            z-index: 3000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .identity-selection-panel h2 {
+            font-size: 2rem;
+            margin-bottom: 20px;
+            color: #1a6dcc;
+        }
+
+        .identity-selection-panel p {
+            font-size: 1rem;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .muzzle-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            max-width: 400px;
+        }
+
+        .muzzle-card {
+            background: white;
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            border: 2px solid #e6e9f4;
+            position: relative;
+            padding-bottom: 35px; /* 增加底部内边距 */
+        }
+
+        .muzzle-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 6px 15px rgba(26, 109, 204, 0.2);
+            border-color: #3a8de0;
+        }
+        
+        /* 新增选中状态 */
+        .muzzle-card.selected {
+            border: 3px solid #27ae60;
+            box-shadow: 0 0 15px rgba(39, 174, 96, 0.3);
+            transform: scale(1.05);
+        }
+        
+        .muzzle-card i {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        /* 隐藏拖拽手柄 */
+        .drag-handle {
+            display: none;
+        }
+
+        /* 嘴子对应的颜色 */
+        .muzzle-card[data-muzzle="mozhang"] i { color: #fbc02d; }
+        .muzzle-card[data-muzzle="duying"] i { color: #c2185b; }
+        .muzzle-card[data-muzzle="dongfeng"] i { color: #1976d2; }
+        .muzzle-card[data-muzzle="erwu"] i { color: #388e3c; }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* 主界面和历史记录的样式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4edf5 100%);
+            min-height: 100vh;
+            padding: 15px;
+            color: #333;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding-bottom: 20px;
+            position: relative;
+        }
+
+        .header {
+            text-align: center;
+            padding: 15px 0;
+            background: linear-gradient(90deg, #1a6dcc, #3a8de0);
+            border-radius: 16px;
+            color: white;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+            margin-bottom: 15px;
+            position: relative;
+            overflow: hidden;
+            height: 100px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+            margin-bottom: 5px;
+        }
+        
+        .header .subtitle {
+            font-size: 1rem;
+            font-weight: 400;
+            opacity: 0.9;
+            color: rgba(255, 255, 255, 0.85);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+        }
+
+        .history-btn, .clear-data-btn {
+            position: absolute;
+            top: 15px;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            color: white;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+        }
+        .history-btn {
+            right: 15px;
+        }
+        .clear-data-btn {
+            left: 15px;
+        }
+
+        .history-btn:hover, .clear-data-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: rotate(15deg);
+        }
+
+        .score-container {
+            background: linear-gradient(135deg, #1a6dcc, #3a8de0);
+            border-radius: 16px;
+            padding: 20px 15px;
+            color: white;
+            box-shadow: 0 6px 20px rgba(26, 109, 204, 0.35);
+            text-align: center;
+            margin-bottom: 15px;
+            display: block !important; /* 确保始终显示 */
+        }
+
+        .score-title {
+            text-align: center;
+            font-size: 1.2rem;
+            margin-bottom: 10px;
+            font-weight: 600;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+        }
+
+        .payment-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+        }
+
+        .payment-row {
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .payment-item {
+            width: 48%;
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            font-weight: 500;
+        }
+
+        .payment-item .amount {
+            font-weight: bold;
+        }
+
+        /* 修正支付详情显示 */
+        .payment-item .amount.win {
+            color: #ff5252; /* 红色表示赢家收入 */
+        }
+        
+        .payment-item .amount.lose {
+            color: #000000; /* 绿色表示输家支出 */
+        }
+
+        .players-container {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+            margin-bottom: 15px;
+        }
+
+        .player {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 23%;
+            padding: 10px;
+            background: #f8f9ff;
+            border-radius: 12px;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            border: 2px solid #e6e9f4;
+            cursor: pointer;
+        }
+
+        /* 高亮自己 */
+        .player.me::before {
+            content: '我';
+            position: absolute;
+            top: 0;
+            left: 0;
+            background: #27ae60;
+            color: white;
+            font-size: 0.75rem;
+            padding: 2px 6px;
+            border-bottom-right-radius: 8px;
+            z-index: 10;
+        }
+        
+        .player.manual-score-target {
+            border-color: #fbc02d;
+            background: linear-gradient(135deg, #fff8f0 0%, #fff0e0 100%);
+        }
+
+        .player.active {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 15px rgba(26, 109, 204, 0.2);
+            border-color: #3a8de0;
+            background: linear-gradient(135deg, #f0f5ff 0%, #e6eeff 100%);
+        }
+
+        .player.winner {
+            border-color: #ff9800;
+            background: linear-gradient(135deg, #fff8f0 0%, #fff0e0 100%);
+        }
+
+        .player-avatar {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 8px;
+            color: white;
+            font-size: 1.5rem;
+            position: relative;
+            overflow: visible;
+        }
+
+        .player-avatar.mozhang { background: linear-gradient(135deg, #ffeb3b, #fbc02d); }
+        .player-avatar.duying { background: linear-gradient(135deg, #e91e63, #c2185b); }
+        .player-avatar.dongfeng { background: linear-gradient(135deg, #2196f3, #1976d2); }
+        .player-avatar.erwu { background: linear-gradient(135deg, #4caf50, #388e3c); }
+
+        .player-avatar.banker {
+            border: 3px solid #e53935;
+            animation: pulse 2s infinite;
+        }
+
+        .player-info {
+            text-align: center;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        .player-score-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 5px;
+        }
+
+        .player-name {
+            font-weight: 600;
+            font-size: 0.9rem;
+            margin-bottom: 3px;
+            color: #2c3e50;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .player-score {
+            font-weight: 700;
+            font-size: 1rem;
+            color: #1a6dcc;
+        }
+        
+        .banker-tag {
+            font-size: 0.75rem;
+            color: #e74c3c;
+            background: rgba(231, 76, 60, 0.1);
+            padding: 2px 8px;
+            border-radius: 12px;
+            margin-top: 3px;
+        }
+
+        .control-section {
+            background: white;
+            border-radius: 16px;
+            padding: 20px 15px;
+            margin: 15px 0;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+            position: relative; /* 为手动计分按钮提供定位上下文 */
+        }
+
+        .section-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #2c3e50;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative; /* 为手动计分按钮提供定位上下文 */
+        }
+
+        .section-title i {
+            margin-right: 8px;
+            color: #1a6dcc;
+        }
+
+        .buttons-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+
+        .btn {
+            padding: 12px 8px;
+            border-radius: 10px;
+            border: none;
+            background: #f8f9ff;
+            color: #2c3e50;
+            font-size: 0.95rem;
+            font-weight: 500;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            box-shadow: 0 3px 6px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e6e9f4;
+            position: relative;
+        }
+
+        .btn i {
+            font-size: 1.5rem;
+            margin-bottom: 6px;
+            color: #1a6dcc;
+        }
+
+        .btn.active {
+            background: linear-gradient(135deg, #1a6dcc, #3a8de0);
+            color: white;
+            border-color: #1a6dcc;
+            box-shadow: 0 4px 8px rgba(26, 109, 204, 0.25);
+        }
+
+        .btn.active i {
+            color: white;
+        }
+        
+        .btn.disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        .counter-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background: #e74c3c;
+            color: white;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: bold;
+            z-index: 10;
+        }
+        
+        /* 修改按钮布局 */
+        .action-buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+        }
+        
+        .action-buttons .settlement-btn {
+            flex: 1;
+        }
+        
+        .action-buttons .confirm-btn {
+            flex: 2;
+        }
+
+        .action-btn {
+            padding: 14px;
+            border-radius: 10px;
+            border: none;
+            font-size: 1rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .action-btn i {
+            margin-right: 6px;
+        }
+
+        .action-btn.reset-btn {
+            background: #f8f9ff;
+            color: #e74c3c;
+            border: 1px solid #ffcdd2;
+        }
+        
+        .action-btn.settlement-btn {
+            background: linear-gradient(135deg, #ff9800, #ff5722);
+            color: white;
+            box-shadow: 0 4px 10px rgba(255, 152, 0, 0.25);
+        }
+
+        .action-btn.confirm-btn {
+            background: linear-gradient(135deg, #27ae60, #2ecc71);
+            color: white;
+            box-shadow: 0 4px 10px rgba(46, 204, 113, 0.25);
+        }
+
+        .action-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
+        }
+
+        .history-panel {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 2000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .history-panel.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .history-content {
+            background: white;
+            width: 90%;
+            max-width: 500px;
+            max-height: 80vh;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            transform: translateY(20px);
+            transition: transform 0.4s ease;
+        }
+
+        .history-panel.active .history-content {
+            transform: translateY(0);
+        }
+
+        .history-header {
+            background: linear-gradient(90deg, #1a6dcc, #3a8de0);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: white;
+        }
+
+        .history-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            text-align: center;
+            flex: 1;
+        }
+
+        .close-history {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.5rem;
+            cursor: pointer;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: background 0.3s;
+        }
+
+        .close-history:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .history-body {
+            padding: 15px;
+            max-height: 60vh;
+            overflow-y: auto;
+        }
+
+        .history-item {
+            padding: 12px 15px;
+            border-bottom: 1px solid #eee;
+            position: relative;
+        }
+
+        .history-item:last-child {
+            border-bottom: none;
+        }
+
+        .history-round {
+            font-weight: 600;
+            color: #2c3e50;
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+
+        .history-details {
+            margin-bottom: 10px;
+        }
+        
+        .player-scores {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        
+        .player-score-item {
+            background: #f5f7fa;
+            padding: 6px 12px;
+            border-radius: 12px;
+            font-size: 0.9rem;
+        }
+        
+        .player-score-item.positive {
+            color: #27ae60;
+        }
+        
+        .player-score-item.negative {
+            color: #e74c3c;
+        }
+
+        .history-info {
+            font-size: 0.9rem;
+            color: #7f8c8d;
+            margin-top: 5px;
+        }
+
+        .history-scores {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+
+        .history-score {
+            font-size: 0.9rem;
+            padding: 5px 10px;
+            border-radius: 12px;
+            background: #f5f7fa;
+        }
+
+        .history-winner {
+            font-weight: 600;
+            color: #27ae60;
+        }
+
+        .no-history {
+            text-align: center;
+            padding: 30px 0;
+            color: #7f8c8d;
+        }
+        
+        /* 撤销按钮样式 */
+        .undo-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(231, 76, 60, 0.1);
+            color: #e74c3c;
+            border: 1px solid #ffcdd2;
+            border-radius: 8px;
+            padding: 4px 8px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .undo-btn:hover {
+            background: rgba(231, 76, 60, 0.2);
+        }
+        
+
+        /* 结算面板样式 */
+        .settlement-panel {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 4000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .settlement-panel.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .settlement-content {
+            background: white;
+            width: 90%;
+            max-width: 500px;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            transform: scale(0.9);
+            transition: transform 0.3s ease;
+        }
+        
+        .settlement-panel.active .settlement-content {
+            transform: scale(1);
+        }
+
+        .settlement-header {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: #2c3e50;
+            text-align: center;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .settlement-body {
+            margin: 20px 0;
+        }
+        
+        .settlement-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .settlement-item:last-child {
+            border-bottom: none;
+        }
+        
+        .settlement-player {
+            font-weight: 500;
+        }
+        
+        .settlement-score {
+            font-weight: 600;
+        }
+        
+        .settlement-positive {
+            color: #27ae60;
+        }
+        
+        .settlement-negative {
+            color: #e74c3c;
+        }
+        
+        .settlement-payments {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 2px dashed #ddd;
+        }
+        
+        .settlement-payments-title {
+            font-weight: 600;
+            margin-bottom: 10px;
+            text-align: center;
+            color: #1a6dcc;
+        }
+        
+        .payment-instruction {
+            background: #f5f7fa;
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 8px;
+            font-size: 0.95rem;
+        }
+        
+        .payment-instruction .from {
+            color: #e74c3c;
+            font-weight: 600;
+        }
+        
+        .payment-instruction .to {
+            color: #27ae60;
+            font-weight: 600;
+        }
+        
+        .payment-instruction .amount {
+            color: #1a6dcc;
+            font-weight: 600;
+        }
+        
+        .settlement-actions {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .settlement-btn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .confirm-settlement {
+            background: linear-gradient(135deg, #27ae60, #2ecc71);
+            color: white;
+        }
+        
+        .cancel-settlement {
+            background: #f8f9ff;
+            color: #2c3e50;
+            border: 1px solid #e6e9f4;
+        }
+        
+        .data-info {
+            text-align: center;
+            margin-top: 10px;
+            font-size: 0.85rem;
+            color: #7f8c8d;
+        }
+
+        @media (max-width: 480px) {
+            .header { height: 90px; }
+            .header h1 { font-size: 1.6rem; }
+            .header .subtitle { font-size: 0.9rem; }
+            .player-avatar { width: 50px; height: 50px; font-size: 1.3rem; }
+            .player-name { font-size: 0.8rem; }
+            .player-score { font-size: 0.9rem; }
+            .btn { font-size: 0.85rem; padding: 10px 5px; }
+            .btn i { font-size: 1.3rem; }
+            .score-title { font-size: 1.1rem; }
+            .identity-selection-panel h2 { font-size: 1.5rem; }
+            .identity-selection-panel p { font-size: 0.9rem; }
+            .muzzle-card i { font-size: 2rem; }
+            .muzzle-card .muzzle-name { font-size: 1rem; }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes glow-pulse {
+            0% { box-shadow: 0 0 5px rgba(255, 215, 0, 0.4); }
+            50% { box-shadow: 0 0 15px rgba(255, 215, 0, 0.8), 0 0 20px rgba(255, 215, 0, 0.6); }
+            100% { box-shadow: 0 0 5px rgba(255, 215, 0, 0.4); }
+        }
+
+        /* 添加新的连庄动画 */
+        @keyframes glow {
+            0% { box-shadow: 0 0 5px rgba(255, 152, 0, 0.7); }
+            50% { box-shadow: 0 0 15px rgba(255, 152, 0, 1); }
+            100% { box-shadow: 0 0 5px rgba(255, 152, 0, 0.7); }
+        }
+
+        .btn.glow-active {
+            animation: glow-pulse 1.5s infinite;
+            border-color: gold !important;
+        }
+
+            
+            /* 修复小屏设备按钮布局问题 */
+            .action-buttons {
+                flex-direction: row !important; /* 确保在小屏设备上也是水平排列 */
+            }
+            
+            .action-buttons .settlement-btn,
+            .action-buttons .confirm-btn {
+                padding: 12px 8px; /* 调整内边距 */
+                font-size: 0.9rem; /* 调整字体大小 */
+            }
+            
+            /* 确保按钮内容可见 */
+            .action-buttons .settlement-btn i,
+            .action-buttons .confirm-btn i {
+                margin-right: 4px; /* 调整图标间距 */
+            }
+            
+            /* 确保按钮文字不换行 */
+            .action-buttons .settlement-btn span,
+            .action-buttons .confirm-btn span {
+                white-space: nowrap;
+            }
+            
+            /* 调整手动计分按钮位置 */
+            .manual-score-btn {
+                top: 10px;
+                right: 15px;
+                width: 0px;
+                height: 0px;
+                font-size: 1.2rem;
+            }
+            
+            .manual-score-players {
+                flex-direction: row;
+                align-items: center;
+                gap: 4px;
+            }
+            
+            .manual-player {
+                width: 20%;
+                flex-direction: row;
+                padding: 10px 15px;
+            }
+            
+            .manual-player-avatar {
+                margin-right: 1px;
+                margin-bottom: 0;
+            }
+            
+
+        }
+    </style>
+</head>
+<body>
+    <div id="identitySelectionPanel" class="identity-selection-panel">
+        <h2>欢迎使用宇宙超级无敌至尊狂暴嘴子计分系统</h2>
+        <p>请长按嘴子调整顺序</p>
+        <div class="muzzle-grid">
+            <div class="muzzle-card" data-muzzle="mozhang">
+                <i class="fas fa-hand-paper"></i>
+                <div class="muzzle-name">摸张</div>
+                <div class="drag-handle"><i class="fas fa-grip-lines"></i></div>
+            </div>
+            <div class="muzzle-card" data-muzzle="duying">
+                <i class="fas fa-crown"></i>
+                <div class="muzzle-name">独赢</div>
+                <div class="drag-handle"><i class="fas fa-grip-lines"></i></div>
+            </div>
+            <div class="muzzle-card" data-muzzle="dongfeng">
+                <i class="fas fa-wind"></i>
+                <div class="muzzle-name">东风</div>
+                <div class="drag-handle"><i class="fas fa-grip-lines"></i></div>
+            </div>
+            <div class="muzzle-card" data-muzzle="erwu">
+                <i class="fas fa-dice-two"></i>
+                <div class="muzzle-name">二五</div>
+                <div class="drag-handle"><i class="fas fa-grip-lines"></i></div>
+            </div>
+        </div>
+        <button id="confirmOrderBtn" style="margin-top: 20px; padding: 10px 20px; background: #1a6dcc; color: white; border: none; border-radius: 8px; font-weight: 600;">
+            确认顺序
+        </button>
+    </div>
+
+    <div id="mainApp" class="container hidden">
+        <div class="header">
+            <button class="clear-data-btn" id="clearDataBtn">
+                <i class="fas fa-trash-alt"></i>
+            </button>
+            <h1>嘴子计分器</h1>
+            <div class="subtitle">宇宙无敌至尊版</div>
+            <button class="history-btn" id="showHistory">
+                <i class="fas fa-history"></i>
+            </button>
+        </div>
+
+        <div class="score-container">
+            <div class="score-title">
+                <i class="fas fa-info-circle"></i> 本局支付详情
+            </div>
+
+            <div class="payment-grid" id="paymentDetails">
+                <!-- 内容将由JavaScript动态生成 -->
+            </div>
+        </div>
+
+        <div class="control-section">
+            <div class="section-title">
+                </button>
+                <i class="fas fa-calculator"></i> 计分选项
+                <!-- 新增手动计分按钮 - 移动到计分选项右上角 -->
+                <button class="manual-score-btn" id="manualScoreBtn">
+                    <i class="fas fa-calculator"></i>
+                </button>
+                
+                
+            </div>
+            <div class="buttons-container">
+                <div class="btn" data-item="mozhang">
+                    <i class="fas fa-hand-paper"></i>
+                    <span>摸张</span>
+                </div>
+                <div class="btn" data-item="duying">
+                    <i class="fas fa-crown"></i>
+                    <span>独赢</span>
+                </div>
+                <div class="btn" data-item="dongfeng">
+                    <i class="fas fa-wind"></i>
+                    <span>东风</span>
+                </div>
+                <div class="btn" data-item="erwu">
+                    <i class="fas fa-dice-two"></i>
+                    <span>二五</span>
+                    <div class="counter-badge" style="display: none;">0</div>
+                </div>
+                <div class="btn" data-item="qiliang">
+                    <i class="fas fa-star"></i>
+                    <span>七梁</span>
+                </div>
+                <div class="btn" data-item="zimo">
+                    <i class="fas fa-hand-sparkles"></i>
+                    <span>自摸</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="players-container" id="playersContainer">
+        </div>
+
+        <div class="action-buttons">
+            <button class="action-btn settlement-btn" id="settlementBtn">
+                <i class="fas fa-calculator"></i> 结算
+            </button>
+            <button class="action-btn confirm-btn" id="confirmBtn">
+                <i class="fas fa-check"></i> 确认计分
+            </button>
+        </div>
+        
+        <!-- 移除底部数据管理按钮 -->
+        
+        <div class="data-info">
+            <i class="fas fa-database"></i> 数据已安全存储，刷新页面不会丢失
+        </div>
+    </div>
+
+    <div class="history-panel" id="historyPanel">
+        <div class="history-content">
+            <div class="history-header">
+                <div class="history-title">详细战绩记录</div>
+                <button class="close-history" id="closeHistory">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="history-body" id="historyBody">
+                <div class="no-history">
+                    <i class="fas fa-clipboard-list" style="font-size: 3rem; margin-bottom: 15px;"></i>
+                    <p>暂无战绩记录</p>
+                    <p style="font-size: 0.9rem; margin-top: 10px;">开始计分后，您的战绩将显示在这里</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 手动计分模态框 -->
+    <div class="manual-score-modal" id="manualScoreModal">
+        <div class="manual-score-content">
+            <div class="manual-score-header">
+                <span>点击头像向对方支付分数</span>
+                <button class="manual-close-top" id="manualCloseTop">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="manual-player-name" id="manualPlayerName">请选择玩家</div>
+            <div class="adjustment-container">
+                <div class="adjustment-display" id="currentAdjustment">0</div>
+                <button class="backspace-btn" id="manualBackspace">
+                    <i class="fas fa-arrow-left"></i>
+                    <i class="fas fa-times inside-arrow"></i>
+                </button>
+            </div>
+            
+            <div class="manual-score-players" id="manualScorePlayers">
+                <!-- 玩家头像将在这里动态生成 -->
+            </div>
+            
+            <div class="manual-score-buttons">
+                <button class="score-button number" data-value="1">1</button>
+                <button class="score-button number" data-value="2">2</button>
+                <button class="score-button number" data-value="3">3</button>
+                <button class="score-button number" data-value="4">4</button>
+                <button class="score-button number" data-value="5">5</button>
+                <button class="score-button number" data-value="6">6</button>
+                <button class="score-button number" data-value="7">7</button>
+                <button class="score-button number" data-value="8">8</button>
+                <button class="score-button number" data-value="9">9</button>
+                <button class="score-button number zero" data-value="0">0</button>
+                <button class="score-button confirm" id="manualConfirm">确认</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 结算面板 -->
+    <div class="settlement-panel" id="settlementPanel">
+        <div class="settlement-content">
+            <div class="settlement-header">
+                最终结算
+            </div>
+            <div class="settlement-body">
+                <div class="settlement-payments-title">总分情况</div>
+                <div id="settlementScores">
+                    <!-- 结算分数将在这里动态生成 -->
+                </div>
+                
+                <div class="settlement-payments">
+                    <div class="settlement-payments-title">支付建议</div>
+                    <div id="paymentInstructions">
+                        <!-- 支付建议将在这里动态生成 -->
+                    </div>
+                </div>
+            </div>
+            <div class="settlement-actions">
+                <button class="settlement-btn confirm-settlement" id="confirmSettlement">完成</button>
+                <button class="settlement-btn cancel-settlement" id="cancelSettlement">取消</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 数据库名称和版本
+        const DB_NAME = 'mahjongScoreDB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'gameState';
+        let db;
+
+        // 打开或创建数据库
+        function openDatabase() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                
+                request.onerror = (event) => {
+                    console.error('数据库打开失败:', event.target.error);
+                    reject(event.target.error);
+                };
+                
+                request.onsuccess = (event) => {
+                    db = event.target.result;
+                    console.log('数据库已打开');
+                    resolve(db);
+                };
+                
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    // 创建对象存储空间
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                        console.log('对象存储空间已创建');
+                    }
+                };
+            });
+        }
+
+        // 保存状态到数据库
+        function saveState() {
+            if (!db) return;
+            
+            const transaction = db.transaction([STORE_NAME], 'readwrite');
+            const store = transaction.objectStore(STORE_NAME);
+            
+            const state = {
+                id: 'currentGame',
+                ...appState
+            };
+            
+            const request = store.put(state);
+            
+            request.onsuccess = () => {
+                console.log('状态已保存到数据库');
+            };
+            
+            request.onerror = (event) => {
+                console.error('保存状态失败:', event.target.error);
+            };
+        }
+
+        // 从数据库加载状态
+        function loadState() {
+            if (!db) return;
+            
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([STORE_NAME], 'readonly');
+                const store = transaction.objectStore(STORE_NAME);
+                const request = store.get('currentGame');
+                
+                request.onsuccess = (event) => {
+                    const state = event.target.result;
+                    if (state) {
+                        // 删除数据库特定的字段
+                        delete state.id;
+                        Object.assign(appState, state);
+                        console.log('状态已从数据库加载');
+                    } else {
+                        console.log('数据库中没有保存的状态');
+                    }
+                    resolve();
+                };
+                
+                request.onerror = (event) => {
+                    console.error('加载状态失败:', event.target.error);
+                    reject(event.target.error);
+                };
+            });
+        }
+
+        // 清空数据库
+        function clearDatabase() {
+            if (!db) return;
+            
+            const transaction = db.transaction([STORE_NAME], 'readwrite');
+            const store = transaction.objectStore(STORE_NAME);
+            const request = store.clear();
+            
+            request.onsuccess = () => {
+                console.log('数据库已清空');
+            };
+            
+            request.onerror = (event) => {
+                console.error('清空数据库失败:', event.target.error);
+            };
+        }
+        
+        // 导出数据为JSON文件
+        function exportData() {
+            const dataStr = JSON.stringify(appState, null, 2);
+            const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+            
+            const exportFileDefaultName = '麻将计分器数据备份.json';
+            
+            const linkElement = document.createElement('a');
+            linkElement.setAttribute('href', dataUri);
+            linkElement.setAttribute('download', exportFileDefaultName);
+            linkElement.click();
+        }
+        
+        // 导入数据
+        function importData() {
+            const fileInput = document.createElement('input');
+            fileInput.type = 'file';
+            fileInput.accept = '.json';
+            
+            fileInput.onchange = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const importedState = JSON.parse(e.target.result);
+                        Object.assign(appState, importedState);
+                        saveState();
+                        location.reload();
+                    } catch (error) {
+                        alert('导入失败：文件格式不正确');
+                        console.error('导入失败:', error);
+                    }
+                };
+                reader.readAsText(file);
+            };
+            
+            fileInput.click();
+        }
+
+        const SERVER_IP_ADDRESS = '192.168.1.22';
+        let ws;
+        let playerOrder = ['mozhang', 'duying', 'dongfeng', 'erwu'];
+        let currentInputValue = '';
+        let selectedManualPlayerId = null;
+        let onlinePlayers = {};
+
+        const MUZZLES = {
+            mozhang: { name: '摸张', icon: 'fas fa-hand-paper', color: '#fbc02d' },
+            duying: { name: '独赢', icon: 'fas fa-crown', color: '#c2185b' },
+            dongfeng: { name: '东风', icon: 'fas fa-wind', color: '#1976d2' },
+            erwu: { name: '二五', icon: 'fas fa-dice-two', color: '#388e3c' }
+        };
+        
+        const appState = {
+            players: [],
+            scoreItems: {
+                mozhang: false,
+                duying: false,
+                dongfeng: false,
+                erwu: 0,
+                qiliang: false,
+                zimo: false
+            },
+            currentWinner: null,
+            totalLiang: 0,
+            history: [],
+            myMuzzle: null, // 当前用户的嘴子
+            playerOrder: ['mozhang', 'duying', 'dongfeng', 'erwu'],
+            manualAdjustments: [] // 存储手动调整记录
+        };
+
+        document.addEventListener('DOMContentLoaded', async function() {
+            // 初始化数据库
+            try {
+                await openDatabase();
+                await loadState();
+                
+                // 初始化应用
+                if (appState.myMuzzle) {
+                    document.getElementById('identitySelectionPanel').classList.add('hidden');
+                    document.getElementById('mainApp').classList.remove('hidden');
+                    initOnlineMode();
+                } else {
+                    document.getElementById('identitySelectionPanel').classList.remove('hidden');
+                    document.getElementById('mainApp').classList.add('hidden');
+                }
+                
+                // 添加事件监听器
+                initEventListeners();
+                // 初始化拖拽功能
+                initDragAndDrop();
+            } catch (error) {
+                console.error('初始化失败:', error);
+                // 回退到localStorage
+                const savedState = localStorage.getItem('appState');
+                if (savedState) {
+                    Object.assign(appState, JSON.parse(savedState));
+                    playerOrder = appState.playerOrder || playerOrder;
+                }
+                
+                if (appState.myMuzzle) {
+                    document.getElementById('identitySelectionPanel').classList.add('hidden');
+                    document.getElementById('mainApp').classList.remove('hidden');
+                    initOnlineMode();
+                }
+            }
+            
+            // 禁止返回功能
+            history.pushState(null, null, document.URL);
+            window.addEventListener('popstate', function(event) {
+                history.pushState(null, null, document.URL);
+                alert('返回还是退出，请再次确认。');
+            });
+            
+            // 添加误触返回提示
+            window.addEventListener('beforeunload', function (e) {
+                // 取消事件
+                e.preventDefault();
+                // Chrome 需要设置 returnValue
+                e.returnValue = '';
+                return '确定要离开吗？所有未保存的更改将会丢失！';
+            });
+        });
+        
+        function initDragAndDrop() {
+            const grid = document.querySelector('.muzzle-grid');
+            let draggedItem = null;
+
+            // 为每个卡片添加拖拽事件
+            document.querySelectorAll('.muzzle-card').forEach(card => {
+                card.setAttribute('draggable', true);
+                
+                card.addEventListener('dragstart', function(e) {
+                    draggedItem = this;
+                    setTimeout(() => this.style.opacity = '0.5', 0);
+                });
+                
+                card.addEventListener('dragend', function() {
+                    this.style.opacity = '1';
+                    draggedItem = null;
+                });
+                
+                card.addEventListener('dragover', function(e) {
+                    e.preventDefault();
+                });
+                
+                card.addEventListener('dragenter', function(e) {
+                    e.preventDefault();
+                    if (this !== draggedItem) {
+                        this.style.border = '2px dashed #1a6dcc';
+                    }
+                });
+                
+                card.addEventListener('dragleave', function() {
+                    this.style.border = '2px solid #e6e9f4';
+                });
+                
+                card.addEventListener('drop', function(e) {
+                    e.preventDefault();
+                    this.style.border = '2px solid #e6e9f4';
+                    
+                    if (this !== draggedItem) {
+                        const allCards = Array.from(grid.children);
+                        const draggedIndex = allCards.indexOf(draggedItem);
+                        const targetIndex = allCards.indexOf(this);
+                        
+                        if (draggedIndex < targetIndex) {
+                            grid.insertBefore(draggedItem, this.nextSibling);
+                        } else {
+                            grid.insertBefore(draggedItem, this);
+                        }
+                    }
+                });
+            });
+        }
+        
+        function initEventListeners() {
+            const confirmOrderBtn = document.getElementById('confirmOrderBtn');
+            
+            confirmOrderBtn.addEventListener('click', function() {
+                savePlayerOrder();
+            });
+            
+            // 添加嘴子选择事件
+            document.querySelectorAll('.muzzle-card').forEach(card => {
+                card.addEventListener('click', function() {
+                    // 移除所有选中状态
+                    document.querySelectorAll('.muzzle-card').forEach(c => {
+                        c.classList.remove('selected');
+                    });
+                    // 添加当前选中状态
+                    this.classList.add('selected');
+                    // 设置当前用户的嘴子
+                    appState.myMuzzle = this.dataset.muzzle;
+                    // 提示用户
+                    alert(`请记住你的嘴子为 ${MUZZLES[appState.myMuzzle].name} ！`);
+                });
+            });
+        }
+        
+        function savePlayerOrder() {
+            // 检查用户是否选择了自己的嘴子
+            if (!appState.myMuzzle) {
+                alert('嘴子都没占，你玩🐔8️⃣？再给你一次机会！');
+                return;
+            }
+            
+            const grid = document.querySelector('.muzzle-grid');
+            const newOrder = Array.from(grid.children).map(card => card.dataset.muzzle);
+            playerOrder = newOrder;
+            appState.playerOrder = newOrder;
+            saveState();
+            
+            // 初始化玩家
+            initializePlayers();
+            
+            // 进入主应用
+            document.getElementById('identitySelectionPanel').classList.add('hidden');
+            document.getElementById('mainApp').classList.remove('hidden');
+            initOnlineMode();
+        }
+        
+        function initializePlayers() {
+            appState.players = playerOrder.map((muzzle, index) => {
+                return {
+                    id: index + 1,
+                    name: MUZZLES[muzzle].name,
+                    score: 0,
+                    muzzleType: muzzle,
+                    isBanker: index === 0, // 第一个玩家是庄家
+                    continuousBankerCount: 0,
+                    isMe: muzzle === appState.myMuzzle // 添加个人标识
+                };
+            });
+            
+            saveState();
+        }
+
+        function initOnlineMode() {
+            renderPlayers();
+            updateAllButtons();
+            bindEventListeners();
+            calculateScore();
+            setConfirmButtonLayout();
+            connectToServer();
+        }
+        
+        function setConfirmButtonLayout() {
+            const actionButtons = document.querySelector('.action-buttons');
+            if (window.innerWidth <= 480) {
+                actionButtons.style.flexDirection = 'row';
+            } else {
+                actionButtons.style.flexDirection = 'row';
+            }
+        }
+        window.addEventListener('resize', setConfirmButtonLayout);
+        
+        // 修改接收服务器消息的处理逻辑
+        function connectToServer() {
+            try {
+                ws = new WebSocket(`ws://${SERVER_IP_ADDRESS}:8080`);
+                ws.onopen = () => {
+                    console.log('成功连接到服务器');
+                    // 发送玩家加入消息
+                    ws.send(JSON.stringify({
+                        type: 'player_joined',
+                        muzzle: appState.myMuzzle
+                    }));
+                    sendState();
+                };
+                ws.onmessage = event => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        
+                        if (data.type === 'full_state') {
+                            // 保存本地状态
+                            const localScoreItems = appState.scoreItems;
+                            const localCurrentWinner = appState.currentWinner;
+                            const localTotalLiang = appState.totalLiang;
+                            const localMyMuzzle = appState.myMuzzle;
+                            
+                            // 应用服务器状态
+                            Object.assign(appState, data.state);
+                            
+                            // 恢复本地选中状态和个人标识
+                            appState.scoreItems = localScoreItems;
+                            appState.currentWinner = localCurrentWinner;
+                            appState.totalLiang = localTotalLiang;
+                            appState.myMuzzle = localMyMuzzle;
+                            
+                            // 确保每个玩家都有正确的嘴子类型和个人标识
+                            appState.players.forEach(player => {
+                                // 恢复嘴子类型（如果丢失）
+                                if (!player.muzzleType && playerOrder[player.id - 1]) {
+                                    player.muzzleType = playerOrder[player.id - 1];
+                                }
+                                // 恢复个人标识
+                                player.isMe = (player.muzzleType === appState.myMuzzle);
+                            });
+                            
+                            // 更新在线状态
+                            if (data.onlinePlayers) {
+                                onlinePlayers = data.onlinePlayers;
+                            }
+                            
+                            renderPlayers();
+                            updateAllButtons();
+                            calculateScore();
+                            console.log('接收到完整状态');
+                        }
+                        else if (data.type === 'state_update') {
+                            // 保存本地选中状态
+                            const localScoreItems = appState.scoreItems;
+                            const localCurrentWinner = appState.currentWinner;
+                            const localTotalLiang = appState.totalLiang;
+                            const localMyMuzzle = appState.myMuzzle;
+                            
+                            // 只更新玩家分数、庄家状态和历史记录
+                            if (data.state.players) {
+                                appState.players.forEach((player, index) => {
+                                    if (data.state.players[index]) {
+                                        player.score = data.state.players[index].score;
+                                        player.isBanker = data.state.players[index].isBanker;
+                                        player.continuousBankerCount = data.state.players[index].continuousBankerCount;
+                                        
+                                        // 确保嘴子类型不被覆盖
+                                        if (data.state.players[index].muzzleType) {
+                                            player.muzzleType = data.state.players[index].muzzleType;
+                                        }
+                                        
+                                        // 恢复个人标识
+                                        player.isMe = (player.muzzleType === appState.myMuzzle);
+                                    }
+                                });
+                            }
+                            
+                            if (data.state.history) {
+                                appState.history = data.state.history;
+                            }
+                            
+                            if (data.state.manualAdjustments) {
+                                appState.manualAdjustments = data.state.manualAdjustments;
+                            }
+                            
+                            // 恢复本地选中状态
+                            appState.scoreItems = localScoreItems;
+                            appState.currentWinner = localCurrentWinner;
+                            appState.totalLiang = localTotalLiang;
+                            appState.myMuzzle = localMyMuzzle;
+                            
+                            // 更新在线状态
+                            if (data.onlinePlayers) {
+                                onlinePlayers = data.onlinePlayers;
+                            }
+                            
+                            renderPlayers();
+                            updateAllButtons();
+                            calculateScore();
+                            console.log('接收到状态更新');
+                        }
+                        else if (data.type === 'player_joined') {
+                            // 更新在线状态
+                            if (data.onlinePlayers) {
+                                onlinePlayers = data.onlinePlayers;
+                            }
+                            // 显示玩家加入通知
+                            showPlayerJoinedNotification(data.playerName);
+                            // 更新UI
+                            renderPlayers();
+                        }
+                        else if (data.type === 'online_players_update') {
+                            // 更新在线状态
+                            if (data.onlinePlayers) {
+                                onlinePlayers = data.onlinePlayers;
+                            }
+                            // 更新UI
+                            renderPlayers();
+                        }
+                    } catch (e) {
+                        console.error('解析服务器消息失败:', e);
+                    }
+                };
+                ws.onclose = () => {
+                    console.log('与服务器断开连接');
+                    // 将所有玩家标记为离线
+                    for (const muzzle in onlinePlayers) {
+                        onlinePlayers[muzzle] = false;
+                    }
+                    renderPlayers();
+                };
+                ws.onerror = error => {
+                    console.error('WebSocket 错误:', error);
+                };
+            } catch (e) {
+                console.error('WebSocket 连接失败:', e);
+            }
+        }
+
+        // 更新在线状态显示
+        function updateOnlineStatus(onlinePlayersData) {
+            onlinePlayers = onlinePlayersData;
+            renderPlayers();
+        }
+
+        // 显示玩家加入通知
+        function showPlayerJoinedNotification(playerName) {
+            const notification = document.createElement('div');
+            notification.className = 'player-joined-notification';
+            notification.textContent = `${playerName}进入房间`;
+            
+            document.body.appendChild(notification);
+            
+            // 3秒后移除通知
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+
+        // 修改sendState函数，只发送状态更新
+        function sendState() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                // 只广播分数、庄家和玩家状态，不广播选中状态
+                const broadcastState = {
+                    players: appState.players.map(player => ({
+                        id: player.id,
+                        name: player.name,
+                        score: player.score,
+                        muzzleType: player.muzzleType,
+                        isBanker: player.isBanker,
+                        continuousBankerCount: player.continuousBankerCount
+                    })),
+                    history: appState.history,
+                    playerOrder: appState.playerOrder,
+                    manualAdjustments: appState.manualAdjustments
+                };
+                
+                ws.send(JSON.stringify({
+                    type: 'state_update',
+                    state: broadcastState
+                }));
+                console.log('发送状态更新到服务器');
+            }
+        }
+        
+        function bindEventListeners() {
+            const playersContainer = document.getElementById('playersContainer');
+            const buttonsContainer = document.querySelector('.buttons-container');
+            const settlementBtn = document.getElementById('settlementBtn');
+            const confirmBtn = document.getElementById('confirmBtn');
+            const historyBtn = document.getElementById('showHistory');
+            const closeHistoryBtn = document.getElementById('closeHistory');
+            const clearDataBtn = document.getElementById('clearDataBtn');
+            const confirmSettlementBtn = document.getElementById('confirmSettlement');
+            const cancelSettlementBtn = document.getElementById('cancelSettlement');
+            const manualScoreBtn = document.getElementById('manualScoreBtn'); // 手动计分按钮
+            const manualConfirmBtn = document.getElementById('manualConfirm'); // 手动计分确认按钮
+            const manualCloseTopBtn = document.getElementById('manualCloseTop'); // 手动计分顶部关闭按钮
+            const manualBackspaceBtn = document.getElementById('manualBackspace'); // 手动计分退格按钮
+
+            playersContainer.addEventListener('click', function(event) {
+                const playerEl = event.target.closest('.player');
+                if (playerEl) {
+                    const playerId = parseInt(playerEl.dataset.id);
+                    selectPlayer(playerId);
+                }
+            });
+
+            buttonsContainer.addEventListener('click', function(event) {
+                const btn = event.target.closest('.btn');
+                if (btn) {
+                    toggleScoreItem(btn.dataset.item);
+                }
+            });
+            
+            settlementBtn.addEventListener('click', function() {
+                if (confirm('确定结束对局并进行结算吗？对了，软件使用费已自动扣除，欢迎下次使用😄~')) {
+                    showSettlementPanel();
+                }
+            });
+            
+            confirmBtn.addEventListener('click', confirmScore);
+            historyBtn.addEventListener('click', showHistoryPanel);
+            closeHistoryBtn.addEventListener('click', hideHistoryPanel);
+            clearDataBtn.addEventListener('click', function() {
+                if (confirm('确定要清除所有数据吗？此操作不可恢复！')) {
+                    clearDatabase();
+                    localStorage.removeItem('appState');
+                    location.reload();
+                }
+            });
+            confirmSettlementBtn.addEventListener('click', confirmSettlement);
+            cancelSettlementBtn.addEventListener('click', cancelSettlement);
+            
+            // 手动计分按钮事件
+            manualScoreBtn.addEventListener('click', function() {
+                showManualScoreModal();
+            });
+            
+            // 手动计分确认按钮
+            manualConfirmBtn.addEventListener('click', function() {
+                if (currentInputValue && selectedManualPlayerId) {
+                    adjustPlayerScore(selectedManualPlayerId, parseInt(currentInputValue));
+                }
+                hideManualScoreModal();
+            });
+            
+            // 手动计分顶部关闭按钮
+            manualCloseTopBtn.addEventListener('click', function() {
+                hideManualScoreModal();
+            });
+            
+            // 手动计分退格按钮
+            manualBackspaceBtn.addEventListener('click', function() {
+                if (currentInputValue.length > 0) {
+                    currentInputValue = currentInputValue.slice(0, -1);
+                    updateAdjustmentDisplay(currentInputValue);
+                }
+            });
+            
+            // 手动计分数字按钮事件
+            document.querySelectorAll('.manual-score-buttons .score-button.number').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const value = this.dataset.value;
+                    currentInputValue += value;
+                    updateAdjustmentDisplay(currentInputValue);
+                });
+            });                        
+        }
+
+        function showSettlementPanel() {
+            // 每次打开时重新生成结算信息
+            const settlementDetails = generateSettlementDetails();
+            const paymentInstructions = generatePaymentInstructions();
+            
+            // 更新结算面板
+            document.getElementById('settlementScores').innerHTML = settlementDetails;
+            document.getElementById('paymentInstructions').innerHTML = paymentInstructions;
+            
+            // 显示结算面板
+            document.getElementById('settlementPanel').classList.add('active');
+        }
+        
+        function confirmSettlement() {
+            // 重置游戏
+            resetGame();
+            // 隐藏结算面板
+            document.getElementById('settlementPanel').classList.remove('active');
+        }
+        
+        function cancelSettlement() {
+            // 隐藏结算面板
+            document.getElementById('settlementPanel').classList.remove('active');
+        }
+        
+        function generateSettlementDetails() {
+            let html = '';
+            appState.players.forEach(player => {
+                const sign = player.score >= 0 ? '+' : '';
+                const colorClass = player.score > 0 ? 'settlement-positive' : player.score < 0 ? 'settlement-negative' : '';
+                
+                html += `
+                    <div class="settlement-item">
+                        <span class="settlement-player">${player.name}</span>
+                        <span class="settlement-score ${colorClass}">${sign}${player.score}</span>
+                    </div>
+                `;
+            });
+            return html;
+        }
+        
+        function generatePaymentInstructions() {
+            // 深拷贝玩家数组，避免修改原始状态
+            const playersCopy = JSON.parse(JSON.stringify(appState.players));
+            // 按分数排序玩家
+            const sortedPlayers = [...playersCopy].sort((a, b) => a.score - b.score);
+            
+            // 找出支付关系
+            let payments = [];
+            let i = 0, j = sortedPlayers.length - 1;
+            
+            while (i < j) {
+                const debtor = sortedPlayers[i];
+                const creditor = sortedPlayers[j];
+                const amount = Math.min(-debtor.score, creditor.score);
+                
+                if (amount > 0) {
+                    payments.push({
+                        from: debtor.name,
+                        to: creditor.name,
+                        amount: amount
+                    });
+                    
+                    debtor.score += amount;
+                    creditor.score -= amount;
+                }
+                
+                if (debtor.score === 0) i++;
+                if (creditor.score === 0) j--;
+            }
+            
+            // 生成支付建议HTML
+            let html = '';
+            payments.forEach(payment => {
+                html += `
+                    <div class="payment-instruction">
+                        <span class="from">${payment.from}</span> 支付 <span class="amount">${payment.amount}</span> 给 <span class="to">${payment.to}</span>
+                    </div>
+                `;
+            });
+            
+            return html;
+        }
+        
+        function resetGame() {
+            appState.players.forEach(player => {
+                player.score = 0;
+                player.isBanker = false;
+                player.continuousBankerCount = 0;
+            });
+            
+            // 设置初始庄家
+            appState.players[0].isBanker = true;
+            
+            resetScoreItems();
+            renderPlayers();
+            saveState();
+            sendState();
+        }
+
+        function updateAdjustmentDisplay(value) {
+            const display = document.getElementById('currentAdjustment');
+            if (display) {
+                display.textContent = value || '0';
+                display.style.color = '#1a6dcc';
+            }
+        }
+
+        function showManualScoreModal() {
+            const playersContainer = document.getElementById('manualScorePlayers');
+            playersContainer.innerHTML = '';
+            
+            // 重置输入值
+            currentInputValue = '';
+            updateAdjustmentDisplay(currentInputValue);
+            
+            // 按playerOrder排序玩家
+            const sortedPlayers = [...appState.players].sort((a, b) => {
+                return appState.playerOrder.indexOf(a.muzzleType) - 
+                       appState.playerOrder.indexOf(b.muzzleType);
+            });
+            
+            sortedPlayers.forEach((player) => {
+                // 不显示当前用户的嘴子（第二点要求）
+                if (player.muzzleType === appState.myMuzzle) {
+                    return;
+                }
+                
+                const playerEl = document.createElement('div');
+                playerEl.classList.add('manual-player');
+                playerEl.dataset.id = player.id;
+                
+                if (player.id === selectedManualPlayerId) {
+                    playerEl.classList.add('active');
+                }
+                
+                playerEl.innerHTML = `
+                    <div class="manual-player-avatar" style="background: ${MUZZLES[player.muzzleType].color}">
+                        <i class="${MUZZLES[player.muzzleType].icon}"></i>
+                    </div>
+                    <div class="manual-player-name">${player.name}</div>
+                `;
+                
+                playerEl.addEventListener('click', function() {
+                    selectedManualPlayerId = player.id;
+                    document.getElementById('manualPlayerName').textContent = player.name;
+                    document.querySelectorAll('.manual-player').forEach(p => p.classList.remove('active'));
+                    this.classList.add('active');
+                });
+                
+                playersContainer.appendChild(playerEl);
+            });
+            
+            document.getElementById('manualScoreModal').classList.add('active');
+        }
+
+        function hideManualScoreModal() {
+            document.getElementById('manualScoreModal').classList.remove('active');
+            selectedManualPlayerId = null;
+            currentInputValue = '';
+        }
+
+        function adjustPlayerScore(playerId, score) {
+            const player = appState.players.find(p => p.id === playerId);
+            const me = appState.players.find(p => p.muzzleType === appState.myMuzzle);
+            
+            if (player && me) {
+                // 第二点要求：手动计分只影响当前用户
+                // 调整目标玩家分数
+                player.score += score;
+                // 同时调整当前用户分数（反向）
+                me.score -= score;
+                
+                // 记录手动调整
+                appState.manualAdjustments.push({
+                    playerId: playerId,
+                    playerName: player.name,
+                    adjustment: score,
+                    timestamp: new Date().toLocaleString()
+                });
+                
+                renderPlayers();
+                saveState();
+                sendState();
+            }
+        }
+        
+        function renderPlayers() {
+            const playersContainer = document.getElementById('playersContainer');
+            playersContainer.innerHTML = '';
+            
+            // 按playerOrder排序玩家
+            const sortedPlayers = [...appState.players].sort((a, b) => {
+                return appState.playerOrder.indexOf(a.muzzleType) - 
+                       appState.playerOrder.indexOf(b.muzzleType);
+            });
+            
+            sortedPlayers.forEach((player) => {
+                const isWinner = appState.currentWinner === player.id;
+                const isBanker = player.isBanker;
+                const isMe = player.muzzleType === appState.myMuzzle;
+                const isOnline = onlinePlayers && onlinePlayers[player.muzzleType];
+                
+                const playerEl = document.createElement('div');
+                playerEl.classList.add('player');
+                playerEl.dataset.id = player.id;
+                if (isMe) playerEl.classList.add('me');
+                if (isWinner) playerEl.classList.add('winner');
+                if (!isOnline) playerEl.classList.add('offline');
+
+                const avatarClasses = ['player-avatar', player.muzzleType];
+                if (isBanker) avatarClasses.push('banker');
+
+                const playerAvatarEl = document.createElement('div');
+                playerAvatarEl.className = avatarClasses.join(' ');
+                playerAvatarEl.innerHTML = `<i class="${MUZZLES[player.muzzleType].icon}"></i>`;
+                
+                // 添加在线状态指示器
+                const onlineIndicator = document.createElement('div');
+                onlineIndicator.className = `online-indicator ${isOnline ? 'online' : ''}`;
+                playerAvatarEl.appendChild(onlineIndicator);
+                
+                const playerInfoEl = document.createElement('div');
+                playerInfoEl.classList.add('player-info');
+                
+                playerInfoEl.innerHTML = `
+                    <div class="player-name">${player.name}</div>
+                `;
+                
+                // 创建分数和庄家标识容器
+                const scoreContainer = document.createElement('div');
+                scoreContainer.className = 'player-score-container';
+                
+                // 分数显示
+                const scoreEl = document.createElement('div');
+                scoreEl.className = 'player-score';
+                scoreEl.textContent = player.score;
+                
+                scoreContainer.appendChild(scoreEl);
+                
+                // 庄家标识
+                if (isBanker) {
+                    const bankerTag = document.createElement('div');
+                    bankerTag.className = 'banker-tag';
+                    bankerTag.textContent = player.continuousBankerCount > 1 
+                        ? `庄*${player.continuousBankerCount}` 
+                        : '庄家';
+                    scoreContainer.appendChild(bankerTag);
+                }
+                
+                playerInfoEl.appendChild(scoreContainer);
+                
+                playerEl.appendChild(playerAvatarEl);
+                playerEl.appendChild(playerInfoEl);
+                playersContainer.appendChild(playerEl);
+            });
+        }
+
+        function renderHistory() {
+            const historyBody = document.getElementById('historyBody');
+            historyBody.innerHTML = '';
+            if (appState.history.length === 0 && appState.manualAdjustments.length === 0) {
+                historyBody.innerHTML = `
+                    <div class="no-history">
+                        <i class="fas fa-clipboard-list" style="font-size: 3rem; margin-bottom: 15px;"></i>
+                        <p>暂无战绩记录</p>
+                        <p style="font-size: 0.9rem; margin-top: 10px;">开始计分后，您的战绩将显示在这里</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // 合并普通记录和手动调整记录
+            const allRecords = [...appState.history];
+            
+            // 添加手动调整记录
+            appState.manualAdjustments.forEach(adj => {
+                allRecords.push({
+                    type: 'manual',
+                    playerId: adj.playerId,
+                    playerName: adj.playerName,
+                    adjustment: adj.adjustment,
+                    timestamp: adj.timestamp
+                });
+            });
+            
+            // 按时间戳排序（从新到旧）
+            allRecords.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            
+            // 渲染所有记录
+            allRecords.forEach((record, displayIndex) => {
+                if (record.type === 'settlement') {
+                    // 渲染结算记录
+                    const historyItem = document.createElement('div');
+                    historyItem.classList.add('history-item');
+                    
+                    historyItem.innerHTML = `
+                        <div class="history-round">
+                            <i class="fas fa-calculator"></i> 结算记录
+                            <div class="history-info">${record.timestamp}</div>
+                        </div>
+                        <div class="player-scores">
+                            ${record.details.map(detail => `
+                                <div class="player-score-item ${detail.scoreChange.startsWith('+') ? 'positive' : 'negative'}">
+                                    ${detail.name} (${detail.muzzle}): ${detail.scoreChange}
+                                </div>
+                            `).join('')}
+                        </div>
+                    `;
+                    
+                    historyBody.appendChild(historyItem);
+                } else if (record.type === 'manual') {
+                    // 渲染手动调整记录
+                    const historyItem = document.createElement('div');
+                    historyItem.classList.add('history-item');
+                    
+                    const sign = record.adjustment > 0 ? '+' : '';
+                    const colorClass = record.adjustment > 0 ? 'positive' : 'negative';
+                    
+                    historyItem.innerHTML = `
+                        <div class="history-round">
+                            <i class="fas fa-pen"></i> 手动调整记录
+                            <div class="history-info">${record.timestamp}</div>
+                        </div>
+                        <div class="history-details">
+                            <div class="player-scores">
+                                <div class="player-score-item ${colorClass}">
+                                    ${record.playerName}: ${sign}${record.adjustment}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    
+                    historyBody.appendChild(historyItem);
+                } else {
+                    // 渲染普通计分记录
+                    const historyItem = document.createElement('div');
+                    historyItem.classList.add('history-item');
+                    const winnerPlayer = appState.players.find(p => p.id === record.winnerId);
+                    const winnerName = winnerPlayer ? winnerPlayer.name : '未知玩家';
+
+                    // 生成玩家收支情况
+                    let playerPayments = '';
+                    record.playerPayments.forEach(payment => {
+                        const sign = payment.amount < 0 ? '+' : '';
+                        const absAmount = Math.abs(payment.amount);
+                        const colorClass = payment.amount < 0 ? 'positive' : 'negative';
+                        const displayAmount = payment.amount < 0 ? `+${absAmount}` : `-${absAmount}`;
+                        
+                        playerPayments += `
+                            <div class="player-score-item ${colorClass}">
+                                ${payment.name}: ${displayAmount}
+                            </div>
+                        `;
+                    });
+
+                    // 查找记录在原始历史数组中的索引
+                    const originalIndex = appState.history.findIndex(r => 
+                        r.timestamp === record.timestamp && r.winnerId === record.winnerId
+                    );
+                    
+                    historyItem.innerHTML = `
+                        <div class="history-round">第${record.round}局</div>
+                        <div class="history-details">
+                            <div>
+                                赢家：<span class="history-winner">${winnerName}</span>
+                            </div>
+                            <div class="player-scores">
+                                ${playerPayments}
+                            </div>
+                        </div>
+                        <button class="undo-btn" data-index="${originalIndex}">撤销</button>
+                    `;
+                    historyBody.appendChild(historyItem);
+                }
+            });
+            
+            // 添加撤销按钮事件监听
+            document.querySelectorAll('.undo-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const index = parseInt(this.dataset.index);
+                    undoRound(index);
+                });
+            });
+        }
+
+        function undoRound(index) {
+            if (index === -1) {
+                alert('找不到对应的对局记录！');
+                return;
+            }
+            
+            if (confirm('确定要撤销这一局的计分吗？')) {
+                // 获取要撤销的记录
+                const record = appState.history[index];
+                
+                // 还原玩家分数 - 修复逻辑
+                record.playerPayments.forEach(payment => {
+                    const player = appState.players.find(p => p.id === payment.id);
+                    if (player) {
+                        // 正确逻辑：赢家减去收入，输家加回支出
+                        player.score += payment.amount;
+                    }
+                });
+                
+                // 精确还原庄家状态
+                if (record.bankerState) {
+                    appState.players.forEach(player => {
+                        const savedState = record.bankerState.continuousBankerCounts[player.id];
+                        if (savedState !== undefined) {
+                            player.continuousBankerCount = savedState;
+                        }
+                        
+                        // 还原庄家身份
+                        player.isBanker = (player.id === record.bankerState.currentBankerId);
+                    });
+                }
+                
+                // 从历史记录中移除
+                appState.history.splice(index, 1);
+                
+                // 更新UI
+                renderPlayers();
+                renderHistory();
+                saveState();
+                sendState();
+            }
+        }
+
+        function showHistoryPanel() {
+            renderHistory();
+            document.getElementById('historyPanel').classList.add('active');
+        }
+
+        function hideHistoryPanel() {
+            document.getElementById('historyPanel').classList.remove('active');
+        }
+
+        function resetScoreItems() {
+            appState.scoreItems = {
+                mozhang: false,
+                duying: false,
+                dongfeng: false,
+                erwu: 0,
+                qiliang: false,
+                zimo: false
+            };
+            appState.currentWinner = null;
+            appState.totalLiang = 0;
+            saveState();
+            updateAllButtons();
+            calculateScore();
+            renderPlayers();
+        }
+
+        function isAllMuzzlesSelected() {
+            return appState.scoreItems.mozhang &&
+                   appState.scoreItems.duying &&
+                   appState.scoreItems.dongfeng &&
+                   appState.scoreItems.erwu === 2;
+        }
+        
+        function setAllMuzzles(state) {
+            appState.scoreItems.mozhang = state;
+            appState.scoreItems.duying = state;
+            appState.scoreItems.dongfeng = state;
+            appState.scoreItems.erwu = state ? 2 : 0;
+        }
+
+        function updateAllButtons() {
+            const buttons = document.querySelectorAll('.buttons-container .btn');
+            const allMuzzlesSelected = isAllMuzzlesSelected();
+            const anyMuzzleSelected = Object.values(appState.scoreItems).some(item => 
+                item !== false && item !== 0 && item !== 'erwu'
+            ) || appState.scoreItems.qiliang;
+            
+            buttons.forEach(btn => {
+                const item = btn.dataset.item;
+                const counterBadge = btn.querySelector('.counter-badge');
+
+                if (item === 'qiliang') {
+                    if (allMuzzlesSelected) {
+                        btn.classList.add('active', 'glow-active');
+                    } else {
+                        btn.classList.remove('active', 'glow-active');
+                    }
+                }
+
+                if (item === 'erwu') {
+                    if (appState.scoreItems[item] > 0) {
+                        btn.classList.add('active');
+                        counterBadge.style.display = 'flex';
+                        counterBadge.textContent = appState.scoreItems[item];
+                    } else {
+                        btn.classList.remove('active');
+                        counterBadge.style.display = 'none';
+                    }
+                } else if (appState.scoreItems[item]) {
+                    btn.classList.add('active');
+                    if (item === 'zimo') {
+                        btn.classList.add('glow-active');
+                    }
+                } else {
+                    btn.classList.remove('active');
+                    if (item === 'zimo') {
+                        btn.classList.remove('glow-active');
+                    }
+                }
+                
+                // 新增：禁用自摩按钮逻辑
+                if (item === 'zimo' && !anyMuzzleSelected) {
+                    btn.classList.add('disabled');
+                } else if (item === 'zimo') {
+                    btn.classList.remove('disabled');
+                }
+            });
+        }
+        
+        function toggleScoreItem(item) {
+            if (item === 'qiliang') {
+                const isCurrentlyAllSelected = isAllMuzzlesSelected();
+                setAllMuzzles(!isCurrentlyAllSelected);
+            } else if (item === 'erwu') {
+                appState.scoreItems.erwu = (appState.scoreItems.erwu + 1) % 3;
+            } else {
+                appState.scoreItems[item] = !appState.scoreItems[item];
+            }
+            updateAllButtons();
+            calculateScore();
+            sendState();
+        }
+
+        function selectPlayer(playerId) {
+            appState.currentWinner = (appState.currentWinner === playerId) ? null : playerId;
+            renderPlayers();
+            calculateScore();
+            sendState();
+        }
+
+        function calculateScore() {
+            const winner = appState.players.find(p => p.id === appState.currentWinner);
+            const paymentGrid = document.getElementById('paymentDetails');
+            
+            // 即使没有赢家，也显示支付详情区域
+            if (!winner) {
+                paymentGrid.innerHTML = `
+                    <div class="payment-row">
+                        <div class="payment-item" style="width:100%; text-align:center;">
+                            不选赢家你告诉我怎么查看支付详情？
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+            
+            const banker = appState.players.find(p => p.isBanker);
+            let paymentChanges = {};
+            appState.players.forEach(player => {
+                paymentChanges[player.muzzleType] = 0;
+            });
+
+            // 基础支付计算
+            let basePayment = 2;
+            let muzzleBase = 0;
+            
+            if (appState.scoreItems.qiliang) {
+                muzzleBase += 5; // 所有嘴子总和
+            } else {
+                if (appState.scoreItems.mozhang) muzzleBase += 1;
+                if (appState.scoreItems.duying) muzzleBase += 1;
+                if (appState.scoreItems.dongfeng) muzzleBase += 1;
+                if (appState.scoreItems.erwu > 0) muzzleBase += appState.scoreItems.erwu;
+            }
+            
+            basePayment += muzzleBase;
+            
+            // 额外嘴子分
+            let winMuzzleLit = appState.scoreItems.qiliang || 
+                              appState.scoreItems[winner.muzzleType] || 
+                              (winner.muzzleType === 'erwu' && appState.scoreItems.erwu > 0);
+            
+            // 自摸翻倍
+            if (appState.scoreItems.zimo) {
+                basePayment *= 2;
+            }
+            
+            // 计算所有输家支付的总金额
+            let winnerTotalIncome = 0;
+            
+            appState.players.forEach(player => {
+                if (player.id !== winner.id) {
+                    let playerPayment = basePayment;
+                    let extraPayment = 0;
+                    
+                    if (winMuzzleLit) {
+                        extraPayment += 3;
+                    }
+                    
+                    const playerMuzzleLit = appState.scoreItems.qiliang || 
+                                           appState.scoreItems[player.muzzleType] || 
+                                           (player.muzzleType === 'erwu' && appState.scoreItems.erwu > 0);
+                    if (playerMuzzleLit) {
+                        extraPayment += 3;
+                    }
+                    
+                    if (appState.scoreItems.zimo) {
+                        extraPayment *= 2;
+                    }
+                    
+                    // 庄家翻倍规则
+                    const bankerMuzzleLit = appState.scoreItems.qiliang || 
+                                           appState.scoreItems[banker.muzzleType] || 
+                                           (banker.muzzleType === 'erwu' && appState.scoreItems.erwu > 0);
+                    
+                    let bankerMultiplier = 1;
+                    if ((winner.isBanker && winMuzzleLit && bankerMuzzleLit) ||
+                        (player.isBanker && bankerMuzzleLit)) {
+                        bankerMultiplier = 2;
+                    }
+                    
+                    playerPayment *= bankerMultiplier;
+                    const totalPayment = playerPayment + extraPayment;
+                    
+                    paymentChanges[player.muzzleType] = -totalPayment;
+                    winnerTotalIncome += totalPayment; // 累加所有输家支付金额
+                }
+            });
+            
+            // 关键修复：一次性设置赢家收入
+            paymentChanges[winner.muzzleType] = winnerTotalIncome;
+            
+            // 更新支付详情显示
+            paymentGrid.innerHTML = '';
+            
+            const paymentRow1 = document.createElement('div');
+            paymentRow1.className = 'payment-row';
+            const paymentRow2 = document.createElement('div');
+            paymentRow2.className = 'payment-row';
+            
+            const sortedPlayers = [...appState.players].sort((a, b) => {
+                return appState.playerOrder.indexOf(a.muzzleType) - 
+                       appState.playerOrder.indexOf(b.muzzleType);
+            });
+            
+            sortedPlayers.forEach((player, index) => {
+                const amount = paymentChanges[player.muzzleType];
+                const paymentItem = document.createElement('div');
+                paymentItem.className = 'payment-item';
+                paymentItem.dataset.player = player.muzzleType;
+                
+                let displayAmount = '0';
+                let amountClass = '';
+                
+                if (amount > 0) {
+                    displayAmount = `+${amount}`;
+                    amountClass = 'win';
+                } else if (amount < 0) {
+                    displayAmount = `${amount}`;
+                    amountClass = 'lose';
+                }
+                
+                paymentItem.innerHTML = `
+                    <span>${player.name}:</span>
+                    <span class="amount ${amountClass}">${displayAmount}</span>
+                `;
+                
+                if (index < 2) {
+                    paymentRow1.appendChild(paymentItem);
+                } else {
+                    paymentRow2.appendChild(paymentItem);
+                }
+            });
+            
+            paymentGrid.appendChild(paymentRow1);
+            paymentGrid.appendChild(paymentRow2);
+        }
+
+        function confirmScore() {
+            // 检查是否有计分选项被选择
+            const hasSelectedItem = Object.values(appState.scoreItems).some(item => 
+                item !== false && item !== 0
+            );
+            
+            if (!hasSelectedItem && !appState.scoreItems.qiliang) {
+                alert('大胡？没有嘴子你胡个🐔8️⃣！');
+                return;
+            }
+
+            const winner = appState.players.find(p => p.id === appState.currentWinner);
+            if (!winner) {
+                alert('不选赢家默认给老K计分哦，再给你一次机会！');
+                return;
+            }
+            
+            const banker = appState.players.find(p => p.isBanker);
+            
+            // 保存当前庄家状态用于可能的撤销操作
+            const bankerState = {
+                currentBankerId: banker ? banker.id : null,
+                continuousBankerCounts: {}
+            };
+            
+            appState.players.forEach(player => {
+                bankerState.continuousBankerCounts[player.id] = player.continuousBankerCount;
+            });
+            
+            // 准备历史记录详情
+            const historyDetails = [];
+            const playerPayments = [];
+            
+            // 1. 基础支付计算
+            let baseScore = 2;
+            let muzzleBase = 0;
+            
+            // 如果七梁激活，则视为所有嘴子都点亮
+            if (appState.scoreItems.qiliang) {
+                muzzleBase += 1; // 摸张
+                historyDetails.push('摸张');
+                muzzleBase += 1; // 独赢
+                historyDetails.push('独赢');
+                muzzleBase += 1; // 东风
+                historyDetails.push('东风');
+                muzzleBase += 2; // 二五
+                historyDetails.push('二五 x2');
+                historyDetails.push('七梁');
+            } else {
+                if (appState.scoreItems.mozhang) {
+                    muzzleBase += 1;
+                    historyDetails.push('摸张');
+                }
+                if (appState.scoreItems.duying) {
+                    muzzleBase += 1;
+                    historyDetails.push('独赢');
+                }
+                if (appState.scoreItems.dongfeng) {
+                    muzzleBase += 1;
+                    historyDetails.push('东风');
+                }
+                if (appState.scoreItems.erwu > 0) {
+                    muzzleBase += appState.scoreItems.erwu;
+                    historyDetails.push(`二五 x${appState.scoreItems.erwu}`);
+                }
+            }
+            
+            let basePayment = baseScore + muzzleBase;
+            
+            if (appState.scoreItems.zimo) {
+                historyDetails.push('自摸');
+            }
+            
+            let winnerPaymentTotal = 0;
+            
+            // 处理每个玩家
+            appState.players.forEach(player => {
+                if (player.id !== winner.id) {
+                    // 计算该输家的基础支付
+                    let playerBasePayment = basePayment;
+                    
+                    // 计算该输家的额外嘴子分
+                    let playerMuzzlePayment = 0;
+                    
+                    // 赢家嘴子被点亮（如果七梁激活则视为点亮）
+                    if (appState.scoreItems.qiliang || appState.scoreItems[winner.muzzleType] || 
+                        (winner.muzzleType === 'erwu' && appState.scoreItems.erwu > 0)) {
+                        playerMuzzlePayment += 3; // 每个输家支付3分给赢家
+                    }
+                    
+                    // 该输家自己的嘴子被点亮（如果七梁激活则视为点亮）
+                    if (appState.scoreItems.qiliang || appState.scoreItems[player.muzzleType] || 
+                        (player.muzzleType === 'erwu' && appState.scoreItems.erwu > 0)) {
+                        playerMuzzlePayment += 3; // 该输家额外支付3分
+                    }
+                    
+                    // 自摸翻倍
+                    if (appState.scoreItems.zimo) {
+                        playerBasePayment *= 2;
+                        playerMuzzlePayment *= 2;
+                    }
+                    
+                    // 庄家规则
+                    let bankerMultiplier = 1;
+                    const bankerMuzzleLit = appState.scoreItems.qiliang || 
+                                           appState.scoreItems[banker.muzzleType] || 
+                                           (banker.muzzleType === 'erwu' && appState.scoreItems.erwu > 0);
+                    
+                    // 情况1: 赢家是庄家且庄家嘴子被点亮
+                    if (winner.isBanker && bankerMuzzleLit) {
+                        bankerMultiplier = 2;
+                    }
+                    // 情况2: 庄家是输家且庄家嘴子被点亮
+                    else if (player.isBanker && bankerMuzzleLit) {
+                        bankerMultiplier = 2;
+                    }
+                    
+                    playerBasePayment *= bankerMultiplier;
+                    
+                    // 该输家支付的总分数
+                    let totalPayment = playerBasePayment + playerMuzzlePayment;
+                    player.score -= totalPayment;
+                    winnerPaymentTotal += totalPayment;
+                    
+                    // 记录玩家支付情况
+                    playerPayments.push({
+                        id: player.id,
+                        name: player.name,
+                        amount: totalPayment
+                    });
+                }
+            });
+            
+            // 赢家获得所有输家支付的总和
+            winner.score += winnerPaymentTotal;
+            
+            // 记录赢家收入
+            playerPayments.push({
+                id: winner.id,
+                name: winner.name,
+                amount: -winnerPaymentTotal
+            });
+            
+            // 更新庄家状态（根据新要求）
+            let newBankerId = null;
+            
+            // 如果赢家是当前庄家，则连庄
+            if (winner.isBanker) {
+                newBankerId = winner.id;
+                winner.continuousBankerCount++;
+            } else {
+                // 按照固定顺序轮转庄家
+                const currentBanker = appState.players.find(p => p.isBanker);
+                if (currentBanker) {
+                    // 获取当前庄家在轮转顺序中的位置
+                    const currentIndex = appState.playerOrder.indexOf(currentBanker.muzzleType);
+                    if (currentIndex !== -1) {
+                        // 计算下一个庄家的位置
+                        const nextIndex = (currentIndex + 1) % appState.playerOrder.length;
+                        const nextMuzzle = appState.playerOrder[nextIndex];
+                        
+                        // 找到下一个庄家
+                        const nextBanker = appState.players.find(p => p.muzzleType === nextMuzzle);
+                        if (nextBanker) {
+                            newBankerId = nextBanker.id;
+                            nextBanker.continuousBankerCount = 1;
+                        }
+                    }
+                }
+            }
+            
+            // 更新庄家状态
+            appState.players.forEach(p => {
+                if (p.id === newBankerId) {
+                    p.isBanker = true;
+                } else {
+                    p.isBanker = false;
+                    if (p.id !== winner.id) {
+                        p.continuousBankerCount = 0;
+                    }
+                }
+            });
+
+            // 保存历史记录
+            appState.history.push({
+                round: appState.history.length + 1,
+                winnerId: winner.id,
+                details: historyDetails,
+                playerPayments: playerPayments,
+                timestamp: new Date().toLocaleString(),
+                bankerState: bankerState // 保存当前庄家状态用于撤销
+            });
+
+            // 重置计分项
+            resetScoreItems();
+            renderPlayers();
+            saveState();
+            sendState();
+        }
+
+        // 初始玩家设置
+        if (appState.players.length === 0) {
+            initializePlayers();
+        }
+    </script>
+</body>
+</html>
